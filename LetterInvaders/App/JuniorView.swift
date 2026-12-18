@@ -4,6 +4,8 @@ struct JuniorView: View {
     @StateObject private var model = JuniorModel()
     @StateObject private var input = JuniorInputController()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var completedAnimation: UUID?
     @State private var showingParents = false
     let closeAcademy: () -> Void
     @Environment(\.externalKeyboardConnected) private var externalKeyboardConnected
@@ -18,7 +20,7 @@ struct JuniorView: View {
                 VStack(spacing: 22) {
                     topBar
                     if model.inMission, let session = model.session {
-                        if session.isFinished { result }
+                        if session.isFinished && (reduceMotion || completedAnimation == session.id) { result }
                         else {
                             missionScene(session, height: geometry.size.height)
                             question(session)
@@ -39,6 +41,12 @@ struct JuniorView: View {
         .foregroundStyle(.white)
         .tint(JuniorPalette.mint)
         .sheet(isPresented: $showingParents) { JuniorParentView(model: model) }
+        .task(id: model.inMission && model.session?.isFinished == true ? model.session?.id : nil) {
+            guard model.inMission, let session = model.session, session.isFinished else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            completedAnimation = session.id
+        }
         .onChange(of: externalKeyboardConnected) { _, _ in showTouchKeys = false }
         .confirmationDialog("Start a new mission?", isPresented: Binding(get: { replacingWith != nil }, set: { if !$0 { replacingWith = nil } }), titleVisibility: .visible) {
             if let subject = replacingWith {
@@ -97,7 +105,7 @@ struct JuniorView: View {
                         .accessibilityIdentifier("theme_\(theme.rawValue)")
                 }
             }
-            JuniorScene(theme: model.theme, completed: 6).frame(height: 170).accessibilityLabel("\(model.theme.title) preview")
+            JuniorScene(theme: model.theme, completed: 6, showMascot: true).frame(height: 170).accessibilityLabel("\(model.theme.title) preview")
             Text(model.theme.invitation).font(.system(.headline, design: .rounded)).foregroundStyle(JuniorPalette.cream)
             if let session = model.session, !session.isFinished {
                 Button { model.resume() } label: {
@@ -171,6 +179,7 @@ struct JuniorView: View {
                                   active: scenePhase == .active && !showingParents,
                                   editable: !session.solved,
                                   onSubmit: {
+                                      guard model.session?.isFinished == false else { return }
                                       if model.session?.solved == true { model.next() }
                                       else { model.submit() }
                                   }, controller: input)
@@ -189,11 +198,11 @@ struct JuniorView: View {
                     }.padding(16).frame(maxWidth: .infinity)
                         .background(JuniorPalette.cream.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
                 }
-                if session.solved {
+                if session.solved && !session.isFinished {
                     Button { model.next() } label: { Label("Next question", systemImage: "arrow.right").frame(maxWidth: .infinity).padding(18) }
                         .buttonStyle(JuniorActionStyle(primary: true))
                         .accessibilityIdentifier("juniorNext")
-                } else {
+                } else if !session.solved {
                     if usesTouchKeys { keyboard(session.subject) }
                     HStack(spacing: 12) {
                         Button { model.hint() } label: {

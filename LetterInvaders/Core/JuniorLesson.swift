@@ -60,9 +60,9 @@ enum JuniorTask: Codable, Equatable {
     var spokenPrompt: String {
         switch self {
         case let .spelling(word, sentence):
-            return sentence.isEmpty ? "Spell \(word). \(word)." : "Spell \(word). \(sentence) \(word)."
-        case let .addition(a, b): return "What is \(a) plus \(b)?"
-        case let .subtraction(a, b): return "What is \(a) take away \(b)?"
+            return sentence.isEmpty ? "Your word is \(word)." : "Your word is \(word). \(sentence) Can you spell \(word)?"
+        case let .addition(a, b): return "What’s \(a) plus \(b)?"
+        case let .subtraction(a, b): return "What’s \(a) take away \(b)?"
         }
     }
     var firstHint: String {

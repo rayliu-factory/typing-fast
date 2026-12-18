@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "SolarPod.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

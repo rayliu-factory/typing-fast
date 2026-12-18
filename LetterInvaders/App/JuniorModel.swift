@@ -6,6 +6,9 @@ import AVFoundation
     @Published var inMission = false
     @Published var notice: String?
     @Published var feedback = ""
+    @Published private(set) var voiceOptions: [JuniorVoiceOption]?
+    var savedVoiceID: String { UserDefaults.standard.string(forKey: Self.voicePreferenceKey) ?? "" }
+    private static let voicePreferenceKey = "juniorAcademy.voiceIdentifier"
     private let store: JuniorStore
     private let voice = JuniorVoice()
     var session: JuniorSession? { progress.session }
@@ -59,11 +62,21 @@ import AVFoundation
         save()
         if let hint = session?.hint { speak(hint) }
     }
-    func updateSettings(words: String, level: JuniorMathsLevel) throws {
+    func updateSettings(words: String, level: JuniorMathsLevel, voiceID: String) throws {
         let words = try JuniorContent.parseWords(words)
         progress.customWords = words
         progress.mathsLevel = level
         save()
+        if notice == nil {
+            UserDefaults.standard.set(voiceID, forKey: Self.voicePreferenceKey)
+        }
+    }
+    func refreshVoices() {
+        voice.refresh { [weak self] options in self?.voiceOptions = options }
+    }
+    func previewVoice(_ voiceID: String) {
+        let sample = JuniorTask.spelling(word: "moon", sentence: "Look up at the moon tonight.")
+        voice.speak(sample.spokenPrompt, voiceID: voiceID)
     }
     func save() {
         do { try store.save(progress); notice = nil }
@@ -71,12 +84,62 @@ import AVFoundation
     }
     func speakPrompt() { if let task = session?.current { speak(task.spokenPrompt) } }
     func stopSpeaking() { voice.stop() }
-    private func speak(_ text: String) { voice.speak(text) }
+    private func speak(_ text: String) { voice.speak(text, voiceID: savedVoiceID) }
+}
+
+struct JuniorVoiceOption: Identifiable {
+    let id: String
+    let name: String
+    let accent: String
+    let quality: String
+    var label: String { "\(name) · \(accent) · \(quality)" }
+}
+
+/// The catalog is shared by previews and gameplay and accessed only on the speech queue.
+private final class JuniorVoiceCatalog: @unchecked Sendable {
+    private var installed: [AVSpeechSynthesisVoice]?
+
+    func refresh() -> [JuniorVoiceOption] {
+        let voices = AVSpeechSynthesisVoice.speechVoices().filter { voice in
+            let language = voice.language.lowercased()
+            return (language == "en" || language.hasPrefix("en-"))
+                && !voice.voiceTraits.contains(.isNoveltyVoice)
+                && !voice.voiceTraits.contains(.isPersonalVoice)
+        }.sorted(by: preferred)
+        installed = voices
+        return voices.map { voice in
+            let accent = Locale(identifier: "en").localizedString(forIdentifier: voice.language) ?? voice.language
+            let quality: String
+            switch voice.quality {
+            case .premium: quality = "Premium"
+            case .enhanced: quality = "Enhanced"
+            default: quality = "Standard"
+            }
+            return JuniorVoiceOption(id: voice.identifier, name: voice.name, accent: accent, quality: quality)
+        }
+    }
+
+    func voice(for id: String) -> AVSpeechSynthesisVoice? {
+        if installed == nil { _ = refresh() }
+        return installed?.first { $0.identifier == id } ?? installed?.first
+            ?? AVSpeechSynthesisVoice(language: "en-NZ") ?? AVSpeechSynthesisVoice(language: "en-GB")
+    }
+
+    private func preferred(_ lhs: AVSpeechSynthesisVoice, _ rhs: AVSpeechSynthesisVoice) -> Bool {
+        if lhs.quality != rhs.quality { return lhs.quality.rawValue > rhs.quality.rawValue }
+        let accents = ["en-nz", "en-au", "en-gb", "en-ie", "en-us", "en-ca"]
+        let left = accents.firstIndex(of: lhs.language.lowercased()) ?? accents.count
+        let right = accents.firstIndex(of: rhs.language.lowercased()) ?? accents.count
+        if left != right { return left < right }
+        if lhs.name != rhs.name { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
+        return lhs.identifier < rhs.identifier
+    }
 }
 
 @MainActor private final class JuniorVoice: NSObject, AVSpeechSynthesizerDelegate {
     private let speaker = AVSpeechSynthesizer()
     private let preparation = DispatchQueue(label: "LetterInvaders.speechPreparation", qos: .userInitiated)
+    private let catalog = JuniorVoiceCatalog()
     private var request = 0
     private var pending = false
     override init() { super.init(); speaker.delegate = self }
@@ -88,15 +151,21 @@ import AVFoundation
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
-    func speak(_ text: String) {
+    func refresh(_ onLoaded: @escaping @MainActor ([JuniorVoiceOption]) -> Void) {
+        preparation.async { [catalog] in
+            let options = catalog.refresh()
+            DispatchQueue.main.async { onLoaded(options) }
+        }
+    }
+    func speak(_ text: String, voiceID: String) {
         request += 1
         let expected = request
         pending = true
         speaker.stopSpeaking(at: .immediate)
         // Voice discovery may synchronously contact a system service. Never block
         // the UI or an accessibility action while that service is warming up.
-        preparation.async { [weak self] in
-            let voice = AVSpeechSynthesisVoice(language: "en-NZ") ?? AVSpeechSynthesisVoice(language: "en-GB")
+        preparation.async { [weak self, catalog] in
+            let voice = catalog.voice(for: voiceID)
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
             try? AVAudioSession.sharedInstance().setActive(true)
             DispatchQueue.main.async {
@@ -104,7 +173,7 @@ import AVFoundation
                 self.pending = false
                 let utterance = AVSpeechUtterance(string: text)
                 utterance.voice = voice
-                utterance.rate = 0.42
+                utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
                 self.speaker.speak(utterance)
             }
         }
