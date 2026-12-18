@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct GameView: View {
+    var externalInputEnabled = true
+    var openAcademy: (() -> Void)?
+    @Environment(\.externalKeyboardConnected) private var externalKeyboardConnected
+    @State private var showTouchKeys = false
+    private var usesTouchKeys: Bool { !externalKeyboardConnected || showTouchKeys }
     @StateObject private var model = GameModel()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -17,15 +22,17 @@ struct GameView: View {
                         arena
                         VStack(spacing: 0) {
                             targetHUD
-                            SoftKeyboard(model: model)
+                            if usesTouchKeys { SoftKeyboard(model: model) }
                         }
-                        .frame(width: min(geometry.size.width * 0.52, 580))
+                        .frame(width: min(geometry.size.width * (usesTouchKeys ? 0.52 : 0.25), 580))
                     }
                 } else {
                     arena
                     targetHUD
-                    SoftKeyboard(model: model)
-                        .frame(height: min(300, max(228, geometry.size.height * 0.32)))
+                    if usesTouchKeys {
+                        SoftKeyboard(model: model)
+                            .frame(height: min(300, max(228, geometry.size.height * 0.32)))
+                    }
                 }
             }
             .accessibilityHidden(model.engine.phase != .playing)
@@ -34,9 +41,10 @@ struct GameView: View {
             }
         }
         .background(Palette.background.ignoresSafeArea())
-        .background(HardwareKeyboard(active: scenePhase == .active && !showingSettings && !confirmingRestart) { model.key($0, hardware: true) }.frame(width: 0, height: 0))
+        .background(HardwareKeyboard(active: externalInputEnabled && scenePhase == .active && !showingSettings && !confirmingRestart) { model.key($0, hardware: true) }.frame(width: 0, height: 0))
         .foregroundStyle(.white)
         .onAppear { model.connect() }
+        .onChange(of: externalKeyboardConnected) { _, _ in showTouchKeys = false }
         .onDisappear { model.pause(); model.disconnect() }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.pause() }
@@ -55,6 +63,13 @@ struct GameView: View {
                     Text("LETTER INVADERS").font(.system(size: compact ? 13 : 15, weight: .black, design: .rounded)).tracking(1.3)
                 }
                 Spacer(minLength: 4)
+                if externalKeyboardConnected {
+                    Button { showTouchKeys.toggle() } label: {
+                        Image(systemName: showTouchKeys ? "keyboard.chevron.compact.down" : "keyboard")
+                            .frame(width: 38, height: 34)
+                    }.accessibilityLabel(showTouchKeys ? "Hide touch keyboard" : "Show touch keyboard")
+                    .accessibilityIdentifier("arcadeTouchKeys")
+                }
                 Button { model.pause(); showingSettings = true } label: {
                     Image(systemName: "slider.horizontal.3").frame(width: 38, height: 34)
                 }.accessibilityLabel("Settings")
@@ -174,6 +189,13 @@ struct GameView: View {
                             .font(.system(size: 14)).foregroundStyle(Palette.muted).lineSpacing(4)
                     }
                     if model.engine.phase == .ready {
+                        if let openAcademy {
+                            Button(action: openAcademy) {
+                                Label("Junior Academy", systemImage: "paperplane.fill")
+                                    .font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                                    .background(Palette.cyan.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
+                            }.buttonStyle(.plain).hoverEffect(.highlight).accessibilityIdentifier("openAcademy")
+                        }
                         missionCard
                         VStack(alignment: .leading, spacing: 8) {
                             Text("ENDLESS DEFENSE").font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundStyle(Palette.muted)
@@ -212,6 +234,10 @@ struct GameView: View {
                         }.buttonStyle(.plain)
                         .accessibilityIdentifier("launchDefense")
                         if model.engine.phase != .ready {
+                            if let openAcademy {
+                                Button("Junior Academy", action: openAcademy).buttonStyle(.bordered)
+                                    .accessibilityIdentifier("openAcademy")
+                            }
                             Button("MISSION MENU") {
                                 if model.engine.phase == .paused { confirmingRestart = true }
                                 else { model.returnToMenu() }

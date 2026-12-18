@@ -12,6 +12,17 @@ To run on your own iPhone, select your phone as the destination and choose your 
 
 Minimum OS: **iOS / iPadOS 17**. Supports portrait and landscape, with a side-by-side keyboard layout in landscape.
 
+## Junior Academy
+
+Open **Junior Academy** from the typing arcade menu. Choose Solar System, Paper Planes, or Light Lab, then clear six moving targets at your own pace. Space pods and bulbs drift down, while paper planes sweep across the arena. Each correct answer fires a beam and adds a piece to the finished build. Choose its colour when the mission ends.
+
+- **Spelling Rescue** speaks a word and, for the built-in list, uses it in a sentence. Enter the whole word, replay the prompt as needed, and ask for a clue or the spelling when stuck.
+- **Number Defenders** practises addition and subtraction within 10 or 20. Visual clues show the two groups or cross out the counters being taken away.
+- **Grown-ups** lets you enter up to 30 school words separated by commas or newlines, change the maths range, and review independent and supported answers. Words use 2–12 English letters each. The device voice reads custom words, so check pronunciation when adding unfamiliar words.
+- **Finish later** saves the current mission, including the unfinished answer. Choose **Continue** to pick it back up. Progress and word lists are stored locally.
+- On iPad, click controls with a mouse or trackpad. Type directly into the answer field, use Backspace to edit, and press Enter to submit or advance. On-screen keys remain available. A connected keyboard hides the on-screen keys by default in both modes. Tap the keyboard button to show them again.
+- **Typing arcade** returns to First Contact and Endless Defense.
+
 ## Gameplay
 
 - **First Contact:** an introductory mission with eight short words, one slow target at a time, immediate optional key hints, and an optional 90% accuracy medal. A missed word returns until cleared. Completing the mission does not require the medal.
